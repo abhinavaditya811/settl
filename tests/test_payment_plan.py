@@ -226,6 +226,27 @@ def test_mark_paid_installments_partial_payment_marks_nothing():
     assert not any(i.is_paid for i in updated.installments)
 
 
+def test_mark_paid_installments_rerun_does_not_double_count_paid_installments():
+    # net_paid is the CUMULATIVE net over the full event log, and on a re-run the
+    # plan handed in already has earlier installments marked paid. An already-paid
+    # installment must consume its share of net_paid; otherwise that money is
+    # credited twice and a later, genuinely-unpaid installment is falsely marked
+    # paid - making the invoice look collected while money is still owed.
+    inv = _invoice("INV-006")
+    plan = offer_plan(inv, TEMPLATE_3X30, plan_id="pp-1")
+    i0, i1, _i2 = plan.installments
+    # Run 1: only the first installment has been paid.
+    after_first = mark_paid_installments(plan, i0.amount, inv.as_of_date)
+    assert after_first.installments[0].is_paid
+    assert not after_first.installments[1].is_paid
+    # Run 2: the second installment is paid too; net_paid is cumulative (i0 + i1).
+    after_second = mark_paid_installments(after_first, i0.amount + i1.amount, inv.as_of_date)
+    assert after_second.installments[0].is_paid
+    assert after_second.installments[1].is_paid
+    # The third installment has had no money arrive for it - it must stay unpaid.
+    assert not after_second.installments[2].is_paid
+
+
 # --- active-plan monitoring (SCHEMA.md §8) --------------------------------------
 
 

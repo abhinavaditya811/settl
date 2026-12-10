@@ -163,6 +163,12 @@ def mark_paid_installments(plan: PaymentPlan, net_paid: Decimal, as_of: date) ->
     new_installments = []
     for i in plan.installments:
         if i.is_paid:
+            # net_paid is the CUMULATIVE net over the full event log, so it still
+            # includes the money that already settled this installment. Spend that
+            # share here, or on a re-run it gets credited a second time and later
+            # installments are falsely marked paid (invoice looks collected when it
+            # isn't, and the engine stops chasing money still owed).
+            remaining -= i.amount
             new_installments.append(i)
             continue
         if remaining >= i.amount:
